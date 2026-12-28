@@ -748,6 +748,27 @@ describe('General', function () {
       })
     })
 
+    it('Should keep auto-refreshing after updateSettings', async function () {
+      c = makeTest({
+        reservoir: 4,
+        reservoirRefreshInterval: 150,
+        reservoirRefreshAmount: 2,
+        heartbeatInterval: 50 // not for production use
+      })
+
+      await c.limiter.updateSettings({ reservoir: 2 })
+      await Promise.all([
+        c.pNoErrVal(c.limiter.schedule(c.promise, null, 1), 1),
+        c.pNoErrVal(c.limiter.schedule(c.promise, null, 2), 2),
+        c.pNoErrVal(c.limiter.schedule(c.promise, null, 3), 3),
+        c.pNoErrVal(c.limiter.schedule(c.promise, null, 4), 4)
+      ])
+
+      c.mustEqual(await c.limiter.currentReservoir(), 0)
+      await c.last({ weight: 0, priority: 9 })
+      c.checkResultsOrder([[1], [2], [3], [4]])
+    })
+
     it('Should keep process alive until queue is empty', function (done) {
       c = makeTest()
       var options = {
@@ -848,6 +869,78 @@ describe('General', function () {
         c.checkResultsOrder([[1], [2], [3], [4]])
         c.checkDuration(150)
       })
+    })
+
+    it('Should keep auto-increasing after updateSettings', async function () {
+      c = makeTest({
+        reservoir: 5,
+        reservoirIncreaseInterval: 150,
+        reservoirIncreaseAmount: 2,
+        heartbeatInterval: 50 // not for production use
+      })
+
+      await c.limiter.schedule(c.promise, null, 1)
+      await c.limiter.updateSettings({ reservoir: 2 })
+      await Promise.all([
+        c.pNoErrVal(c.limiter.schedule(c.promise, null, 2), 2),
+        c.pNoErrVal(c.limiter.schedule(c.promise, null, 3), 3),
+        c.pNoErrVal(c.limiter.schedule(c.promise, null, 4), 4),
+        c.pNoErrVal(c.limiter.schedule(c.promise, null, 5), 5)
+      ])
+
+      c.mustEqual(await c.limiter.currentReservoir(), 0)
+      await c.last({ weight: 0, priority: 9 })
+      c.checkResultsOrder([[1], [2], [3], [4], [5]])
+    })
+
+    it('Should allow disabling and re-enabling auto-increase via updateSettings', async function () {
+      c = makeTest({
+        reservoir: 2,
+        reservoirIncreaseInterval: 100,
+        reservoirIncreaseAmount: 2,
+        reservoirIncreaseMaximum: 2,
+        heartbeatInterval: 50 // not for production use
+      })
+
+      await c.limiter.updateSettings({ reservoirIncreaseInterval: null })
+      await c.limiter.schedule(c.promise, null, 1)
+      await c.limiter.schedule(c.promise, null, 2)
+      c.mustEqual(await c.limiter.currentReservoir(), 0)
+
+      await c.wait(200)
+      c.mustEqual(await c.limiter.currentReservoir(), 0)
+
+      await c.limiter.updateSettings({ reservoirIncreaseInterval: 100, reservoirIncreaseAmount: 2 })
+      await Promise.all([
+        c.pNoErrVal(c.limiter.schedule(c.promise, null, 3), 3),
+        c.pNoErrVal(c.limiter.schedule(c.promise, null, 4), 4)
+      ])
+
+      c.mustEqual(await c.limiter.currentReservoir(), 0)
+      await c.last({ weight: 0, priority: 9 })
+      c.checkResultsOrder([[1], [2], [3], [4]])
+    })
+
+    it('Should not clobber reservoir when disabling refresh while auto-increase remains active', async function () {
+      c = makeTest({
+        reservoir: 2,
+        reservoirRefreshInterval: 50,
+        reservoirRefreshAmount: 5,
+        reservoirIncreaseInterval: 150,
+        reservoirIncreaseAmount: 1,
+        heartbeatInterval: 25 // not for production use
+      })
+
+      await c.limiter.updateSettings({ reservoirRefreshAmount: null })
+      await Promise.all([
+        c.pNoErrVal(c.limiter.schedule(c.promise, null, 1), 1),
+        c.pNoErrVal(c.limiter.schedule(c.promise, null, 2), 2),
+        c.pNoErrVal(c.limiter.schedule(c.promise, null, 3), 3)
+      ])
+
+      c.mustEqual(await c.limiter.currentReservoir(), 0)
+      await c.last({ weight: 0, priority: 9 })
+      c.checkResultsOrder([[1], [2], [3]])
     })
 
     it('Should keep process alive until queue is empty', function (done) {

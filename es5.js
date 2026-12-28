@@ -1786,34 +1786,41 @@
 
 	      var base;
 
-	      if (this.heartbeat == null && (this.storeOptions.reservoirRefreshInterval != null && this.storeOptions.reservoirRefreshAmount != null || this.storeOptions.reservoirIncreaseInterval != null && this.storeOptions.reservoirIncreaseAmount != null)) {
-	        return typeof (base = this.heartbeat = setInterval(function () {
-	          var amount, incr, maximum, now, reservoir;
-	          now = Date.now();
+	      if (this.storeOptions.reservoirRefreshInterval != null && this.storeOptions.reservoirRefreshAmount != null || this.storeOptions.reservoirIncreaseInterval != null && this.storeOptions.reservoirIncreaseAmount != null) {
+	        if (this.heartbeat == null) {
+	          this.heartbeat = setInterval(function () {
+	            var amount, incr, maximum, now, reservoir;
+	            now = Date.now();
 
-	          if (_this.storeOptions.reservoirRefreshInterval != null && now >= _this._lastReservoirRefresh + _this.storeOptions.reservoirRefreshInterval) {
-	            _this._lastReservoirRefresh = now;
-	            _this.storeOptions.reservoir = _this.storeOptions.reservoirRefreshAmount;
+	            if (_this.storeOptions.reservoirRefreshInterval != null && _this.storeOptions.reservoirRefreshAmount != null && now >= _this._lastReservoirRefresh + _this.storeOptions.reservoirRefreshInterval) {
+	              _this._lastReservoirRefresh = now;
+	              _this.storeOptions.reservoir = _this.storeOptions.reservoirRefreshAmount;
 
-	            _this.instance._drainAll(_this.computeCapacity());
-	          }
-
-	          if (_this.storeOptions.reservoirIncreaseInterval != null && now >= _this._lastReservoirIncrease + _this.storeOptions.reservoirIncreaseInterval) {
-	            var _this$storeOptions = _this.storeOptions;
-	            amount = _this$storeOptions.reservoirIncreaseAmount;
-	            maximum = _this$storeOptions.reservoirIncreaseMaximum;
-	            reservoir = _this$storeOptions.reservoir;
-	            _this._lastReservoirIncrease = now;
-	            incr = maximum != null ? Math.min(amount, maximum - reservoir) : amount;
-
-	            if (incr > 0) {
-	              _this.storeOptions.reservoir += incr;
-	              return _this.instance._drainAll(_this.computeCapacity());
+	              _this.instance._drainAll(_this.computeCapacity());
 	            }
+
+	            if (_this.storeOptions.reservoirIncreaseInterval != null && _this.storeOptions.reservoirIncreaseAmount != null && now >= _this._lastReservoirIncrease + _this.storeOptions.reservoirIncreaseInterval) {
+	              var _this$storeOptions = _this.storeOptions;
+	              amount = _this$storeOptions.reservoirIncreaseAmount;
+	              maximum = _this$storeOptions.reservoirIncreaseMaximum;
+	              reservoir = _this$storeOptions.reservoir;
+	              _this._lastReservoirIncrease = now;
+	              incr = maximum != null ? Math.min(amount, maximum - reservoir) : amount;
+
+	              if (incr > 0) {
+	                _this.storeOptions.reservoir += incr;
+	                return _this.instance._drainAll(_this.computeCapacity());
+	              }
+	            }
+	          }, this.heartbeatInterval);
+
+	          if (this.instance.queued() === 0) {
+	            return typeof (base = this.heartbeat).unref === "function" ? base.unref() : void 0;
 	          }
-	        }, this.heartbeatInterval)).unref === "function" ? base.unref() : void 0;
+	        }
 	      } else {
-	        return clearInterval(this.heartbeat);
+	        clearInterval(this.heartbeat);
+	        return this.heartbeat = null;
 	      }
 	    }
 	  }, {
@@ -1861,9 +1868,10 @@
 
 	              case 2:
 	                clearInterval(this.heartbeat);
+	                this.heartbeat = null;
 	                return _context2.abrupt("return", this.Promise.resolve());
 
-	              case 4:
+	              case 5:
 	              case "end":
 	                return _context2.stop();
 	            }
