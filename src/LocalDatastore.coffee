@@ -14,20 +14,21 @@ class LocalDatastore
     @_startHeartbeat()
 
   _startHeartbeat: ->
-    if !@heartbeat? and ((
+    if (
       @storeOptions.reservoirRefreshInterval? and @storeOptions.reservoirRefreshAmount?
     ) or (
       @storeOptions.reservoirIncreaseInterval? and @storeOptions.reservoirIncreaseAmount?
-    ))
-      (@heartbeat = setInterval =>
+    )
+      unless @heartbeat?
+        @heartbeat = setInterval =>
           now = Date.now()
 
-          if @storeOptions.reservoirRefreshInterval? and now >= @_lastReservoirRefresh + @storeOptions.reservoirRefreshInterval
+          if @storeOptions.reservoirRefreshInterval? and @storeOptions.reservoirRefreshAmount? and now >= @_lastReservoirRefresh + @storeOptions.reservoirRefreshInterval
             @_lastReservoirRefresh = now
             @storeOptions.reservoir = @storeOptions.reservoirRefreshAmount
             @instance._drainAll @computeCapacity()
 
-          if @storeOptions.reservoirIncreaseInterval? and now >= @_lastReservoirIncrease + @storeOptions.reservoirIncreaseInterval
+          if @storeOptions.reservoirIncreaseInterval? and @storeOptions.reservoirIncreaseAmount? and now >= @_lastReservoirIncrease + @storeOptions.reservoirIncreaseInterval
             { reservoirIncreaseAmount: amount, reservoirIncreaseMaximum: maximum, reservoir } = @storeOptions
             @_lastReservoirIncrease = now
             incr = if maximum? then Math.min amount, maximum - reservoir else amount
@@ -35,8 +36,11 @@ class LocalDatastore
               @storeOptions.reservoir += incr
               @instance._drainAll @computeCapacity()
 
-        , @heartbeatInterval).unref?()
-    else clearInterval @heartbeat
+        , @heartbeatInterval
+        if @instance.queued() == 0 then @heartbeat.unref?()
+    else
+      clearInterval @heartbeat
+      @heartbeat = null
 
   __publish__: (message) ->
     await @yieldLoop()
@@ -45,6 +49,7 @@ class LocalDatastore
   __disconnect__: (flush) ->
     await @yieldLoop()
     clearInterval @heartbeat
+    @heartbeat = null
     @Promise.resolve()
 
   yieldLoop: (t=0) -> new @Promise (resolve, reject) -> setTimeout resolve, t
